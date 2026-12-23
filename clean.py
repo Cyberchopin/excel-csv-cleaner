@@ -9,7 +9,11 @@ def clean(source, target):
     if Path(target).exists():
         raise FileExistsError(target)
     if source.lower().endswith(".xlsx"):
-        rows = list(load_workbook(source, read_only=True).active.values)
+        workbook = load_workbook(source, read_only=True)
+        try:
+            rows = list(workbook.active.values)
+        finally:
+            workbook.close()
     else:
         with open(source, encoding="utf-8-sig", newline="") as f:
             rows = list(csv.reader(f))
@@ -44,6 +48,22 @@ def clean(source, target):
                     cell.fill = PatternFill("solid", fgColor="12465B")
                     cell.font = Font(color="FFFFFF", bold=True)
                     sheet.column_dimensions[cell.column_letter].width = 24
+    from collections import Counter
+    issues = Counter(row[1] for row in review.iter_rows(min_row=2, values_only=True))
+    summary = book.create_sheet("Audit")
+    summary.append(["Outcome", "Rows"])
+    summary.append(["Accepted", good.max_row - 1])
+    for reason, count in issues.items():
+        summary.append([reason, count])
+    summary.append(["Total", len(rows)-1])
+    summary.column_dimensions["A"].width = 26
+    from openpyxl.chart import BarChart, Reference
+    chart = BarChart()
+    chart.title = "Row outcomes"
+    chart.add_data(Reference(summary, min_col=2, min_row=1, max_row=summary.max_row-1), titles_from_data=True)
+    chart.set_categories(Reference(summary, min_col=1, min_row=2, max_row=summary.max_row-1))
+    chart.legend = None
+    summary.add_chart(chart, "D2")
     book.save(target)
     print("Accepted", good.max_row-1, "Review", review.max_row-1)
 
